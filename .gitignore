@@ -1,0 +1,33 @@
+# Generated 3D/2D assets, packaged KuroCat bundles & live verification captures
+dist/
+build/
+out/
+*.glb
+*.gltf
+*.kurocat.json
+*_capture.png
+*_preview.png
+
+# Downloaded installer packages
+*.deb
+*.AppImage
+*.tar.gz
+
+# Python bytecode & environments
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+ENV/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Editor / OS metadata
+.DS_Store
+Thumbs.db
+*.swp
+*~
+.idea/
+.vscode/
