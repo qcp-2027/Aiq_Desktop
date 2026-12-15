@@ -98,7 +98,7 @@ def build_tail_layer() -> Image.Image:
     return img
 
 
-def build_base_layer(include_sclera: bool = True) -> Image.Image:
+def build_base_layer() -> Image.Image:
     """Chibi 爱湫 torso, cobalt shoulder rings, helmet, ear-horn pods, visor face & wavy M-brow."""
     img = new_canvas()
     d = ImageDraw.Draw(img)
@@ -193,9 +193,8 @@ def build_base_layer(include_sclera: bool = True) -> Image.Image:
     d.arc((482, 474, 542, 508), start=18, end=162, fill=C_OUTLINE, width=7)
 
     # 5. Eye Sockets (Crisp Sclera Bases)
-    if include_sclera:
-        for ex0, ex1 in [(332, 478), (546, 692)]:
-            d.ellipse((ex0, 326, ex1, 466), fill=C_SCLERA, outline=C_OUTLINE, width=8)
+    for ex0, ex1 in [(332, 478), (546, 692)]:
+        d.ellipse((ex0, 326, ex1, 466), fill=C_SCLERA, outline=C_OUTLINE, width=8)
 
     # 6. Signature Thick Wavy Matcha-Green Eyebrow Ridge ("M" Gull-Wing Brow!)
     brow_layer = new_canvas()
@@ -375,7 +374,7 @@ def build_all_2d_layers(out_dir: Path | None = None) -> Tuple[Dict[str, str], by
     """Builds all 12 dataUrl layers and returns (layers_data_urls, composite_thumbnail_png)."""
     raw_imgs: Dict[str, Image.Image] = {
         "tail": build_tail_layer(),
-        "base": build_base_layer(include_sclera=True),
+        "base": build_base_layer(),
         "eyes": build_eyes_layer(),
         "blink": build_blink_layer(),
         "happy": build_happy_layer(),

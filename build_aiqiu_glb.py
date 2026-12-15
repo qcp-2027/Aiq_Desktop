@@ -39,7 +39,6 @@ SWATCH_CENTERS: Dict[str, Tuple[float, float]] = {
     "dark_joint":  (0.5625, 0.625),   # Dark forest-green waist/palms (#344622)
     "cobalt_blue": (0.6875, 0.625),   # Royal cobalt-blue rings & shoes (#263298)
     "navy_sole":   (0.8125, 0.625),   # Deep navy shoe sole (#18206B)
-    " blush_glow": (0.9375, 0.625),   # Coral-peach accent (#EB825A)
 }
 # Joint dial circular UV region: center=(0.25, 0.875), radius=0.10 in UV space
 DIAL_UV_CENTER = (0.25, 0.875)
@@ -307,8 +306,6 @@ class SkinnedMeshBuilder:
         uv: np.ndarray,
         idx: np.ndarray,
         bone_idx: int,
-        joints_override: np.ndarray | None = None,
-        weights_override: np.ndarray | None = None,
     ) -> None:
         n = len(pos)
         pos = np.asarray(pos, dtype=np.float32)
@@ -318,14 +315,10 @@ class SkinnedMeshBuilder:
         uv = np.asarray(uv, dtype=np.float32)
         idx = np.asarray(idx, dtype=np.uint32) + self.vert_count
 
-        if joints_override is not None and weights_override is not None:
-            j = np.asarray(joints_override, dtype=np.uint16)
-            w = np.asarray(weights_override, dtype=np.float32)
-        else:
-            j = np.zeros((n, 4), dtype=np.uint16)
-            j[:, 0] = bone_idx
-            w = np.zeros((n, 4), dtype=np.float32)
-            w[:, 0] = 1.0
+        j = np.zeros((n, 4), dtype=np.uint16)
+        j[:, 0] = bone_idx
+        w = np.zeros((n, 4), dtype=np.float32)
+        w[:, 0] = 1.0
 
         self.positions.append(pos)
         self.normals.append(norm)
@@ -372,7 +365,6 @@ def make_uv_ellipsoid(
     sectors: int = 36,
     rot: np.ndarray | None = None,
     uv_mode: str = "swatch",
-    flip_x_uv: bool = False,
 ) -> Tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
     """Generates a smooth ellipsoid with swatch, ear-gradient, or front-helmet UVs."""
     rx, ry, rz = radii
@@ -702,7 +694,7 @@ def make_joint_drum_x(
 # 3. Assemble Complete 19-Bone 爱湫 (AiQiu) Humanoid Rig & Skinned Geometry
 # ---------------------------------------------------------------------------
 
-def build_aiqiu_glb(out_path: Path, atlas_preview_path: Path | None = None) -> bytes:
+def build_aiqiu_glb(out_path: Path | None = None, atlas_preview_path: Path | None = None) -> bytes:
     png_bytes = build_texture_atlas(512)
     if atlas_preview_path is not None:
         atlas_preview_path.parent.mkdir(parents=True, exist_ok=True)
@@ -1069,10 +1061,11 @@ def build_aiqiu_glb(out_path: Path, atlas_preview_path: Path | None = None) -> b
     glb.extend(struct.pack("<I4s", len(bin_blob), b"BIN\x00"))
     glb.extend(bin_blob)
 
-    out_path.parent.mkdir(parents=True, exist_ok=True)
     glb_bytes = bytes(glb)
-    out_path.write_bytes(glb_bytes)
-    print(f"[AiQiu-3D] Built {out_path} ({len(glb_bytes) / 1024:.1f} KB, verts={v_count}, tris={i_count // 3}, bones={len(bone_defs)})")
+    if out_path is not None:
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        out_path.write_bytes(glb_bytes)
+    print(f"[AiQiu-3D] Built GLB ({len(glb_bytes) / 1024:.1f} KB, verts={v_count}, tris={i_count // 3}, bones={len(bone_defs)})")
     return glb_bytes
 
 
