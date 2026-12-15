@@ -29,6 +29,8 @@ import urllib.request
 from pathlib import Path
 from typing import Any, Dict
 
+sys.dont_write_bytecode = True
+
 PROJECT_DIR = Path(__file__).resolve().parent
 CONFIG_DIR = Path.home() / ".config" / "kuro-cat-pet"
 SETTINGS_FILE = CONFIG_DIR / "settings.json"
@@ -123,7 +125,7 @@ def stage_packages_in_memory() -> None:
     except ImportError:
         sys_py = Path("/usr/bin/python3")
         if sys_py.is_file() and Path(sys.executable).resolve() != sys_py.resolve():
-            subprocess.run([str(sys_py), str(Path(__file__).resolve()), "_stage"], check=True)
+            subprocess.run([str(sys_py), "-B", str(Path(__file__).resolve()), "_stage"], check=True)
             return
         raise
 

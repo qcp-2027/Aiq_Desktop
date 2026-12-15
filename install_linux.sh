@@ -126,4 +126,4 @@ gtk-update-icon-cache -f -t "${HOME}/.local/share/icons/hicolor" >/dev/null 2>&1
 
 chmod +x "${SCRIPT_DIR}/aiqiu_ctl.py"
 ln -sf "${SCRIPT_DIR}/aiqiu_ctl.py" "${HOME}/.local/bin/aiqiu"
-"${PYTHON_BIN}" "${SCRIPT_DIR}/aiqiu_ctl.py" rebuild
+"${PYTHON_BIN}" -B "${SCRIPT_DIR}/aiqiu_ctl.py" rebuild
