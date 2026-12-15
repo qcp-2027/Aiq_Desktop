@@ -26,8 +26,8 @@ from typing import Dict, Tuple
 from PIL import Image, ImageDraw, ImageFilter
 
 
-SS = 1024  # 2x supersampled canvas
-OUT_SZ = 512
+SS = 1024  # 3.2x supersampled drawing canvas
+OUT_SZ = 320  # Matches KuroCat 2D max boxSize (268px) with headroom; saves 61% decoded RGBA RAM vs 512px
 
 # Palette faithful to 爱湫 mascot artwork
 C_OUTLINE = (54, 70, 32, 255)
@@ -406,7 +406,7 @@ def build_all_2d_layers(out_dir: Path | None = None) -> Tuple[Dict[str, str], by
     if out_dir is not None:
         (out_dir / "aiqiu_thumb.png").write_bytes(thumb_bytes)
 
-    print(f"[AiQiu-2D] Built {len(data_urls)} anti-aliased interactive layers (512x512) + thumbnail ({len(thumb_bytes) / 1024:.1f} KB)")
+    print(f"[AiQiu-2D] Built {len(data_urls)} anti-aliased interactive layers ({OUT_SZ}x{OUT_SZ}) + thumbnail ({len(thumb_bytes) / 1024:.1f} KB)")
     return data_urls, thumb_bytes
 
 

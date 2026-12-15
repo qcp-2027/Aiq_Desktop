@@ -32,8 +32,16 @@ aiqiu work  "训练策略中" # 双机械臂自动敲击 3D 机械键盘 + 状�
 aiqiu done  "导出完成！" # 任务完成欢呼庆祝 + 提示音
 aiqiu 3d                 # 切换至「爱湫 · 3D机甲」全骨骼 IK 模式
 aiqiu 2d                 # 切换至「爱湫 · 2D灵动」多表情图层模式
+aiqiu eco [on|2d|off]    # 节能低占模式（30 FPS + 全屏退让 + 静音省掉音频线程池；eco 2d 切零 WebGL 模式）
+aiqiu start / stop       # 通过 E 核隔离的 systemd 用户服务启动 / 停止桌宠
 aiqiu rebuild            # 修改模型/贴图代码后一键重编译并热重载上屏
 ```
+
+## 性能与系统资源调度优化特性
+
+- **几何与显存瘦身**：3D 模型采用按屏幕像素占比的自适应 LOD 细分与隐藏端盖剔除（11,520 三角面 / 512×512 紧凑图集，较初版降低 ~65% 骨骼蒙皮顶点与 75% 贴图显存）；2D 模式采用 3.2× 超采样至 `320×320` 图层（降低 61% 位图解码内存），导入后自动清理 `.imported` 重复包。
+- **线程池与内存碎片收敛**：默认限制 `WEBKIT_SKIA_CPU_PAINTING_THREADS=2`、`JSC_numberOfGCMarkers=2`、`MALLOC_ARENA_MAX=2`，避免在 32 核工作站上按核心数盲目扩池，开启 `fpsCap=30` 与 `yieldOnFullscreen=true`。
+- **大小核隔离与 Cgroup 退让**：自动识别 Intel 混合架构（如 `i9-14900K`）并将桌宠进程树绑定至能效小核（`CPUAffinity=16-31`），配合 `Nice=10`、`CPUWeight=20`、`CPUQuota=35%`、`IOSchedulingClass=idle` 与 `MemoryHigh=420M`，确保 8 颗高性能 P 核 100% 留给机器人仿真、训练与 EtherCAT/ROS 2 实时任务。
 
 ## 桌面鼠标直接交互
 

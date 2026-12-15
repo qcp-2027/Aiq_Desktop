@@ -16,6 +16,8 @@ Usage:
   aiqiu dance              # 爱湫 SuperMimic 机械律动连招表演
   aiqiu sleep / wake       # 待机打盹休眠 / 唤醒待命
   aiqiu 3d / 2d            # 一键热切换「爱湫 · 3D机甲」与「爱湫 · 2D灵动」模式
+  aiqiu eco [on|2d|off]    # 节能低占模式（30 FPS + 全屏退让 + 静音省掉31个音频线程，或切2D零WebGL）
+  aiqiu start / stop       # 通过 E 核隔离的 systemd 用户服务启动 / 停止桌宠
   aiqiu status             # 查看当前桌宠运行状态与激活皮肤
 """
 
@@ -204,29 +206,49 @@ def build_and_stage_packages(scale_3d: float = 1.66, offset_y_3d: float = -0.68)
     return drop_2d, drop_3d
 
 
-def restart_kurocat_desktop() -> None:
-    """Cleanly restarts KuroCat in the user's systemd desktop scope so drop-in packs hot-load."""
-    subprocess.run(["systemctl", "--user", "stop", "kurocat.service"], check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    # Also gracefully terminate if launched via autostart outside kurocat.service
-    subprocess.run(["pkill", "-TERM", "-x", "KuroCat"], check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    time.sleep(0.8)
+def cleanup_imported_dropin_duplicates() -> None:
+    """Removes redundant *.imported copies in dropin-packs after KuroCat persists them to wardrobe-skins."""
+    if not DROPIN_DIR.is_dir():
+        return
+    removed = 0
+    for f in DROPIN_DIR.glob("*.imported"):
+        try:
+            f.unlink()
+            removed += 1
+        except OSError:
+            pass
+    if removed:
+        print(f"[AiQiu] Cleaned {removed} redundant .imported backup file(s) from {DROPIN_DIR}")
 
-    display = os.environ.get("DISPLAY", ":1")
-    xauth = os.environ.get("XAUTHORITY", f"/run/user/{os.getuid()}/gdm/Xauthority")
-    subprocess.run(
-        [
-            "systemd-run",
-            "--user",
-            "--unit=kurocat",
-            "--collect",
-            "-p",
-            f"Environment=DISPLAY={display}",
-            "-p",
-            f"Environment=XAUTHORITY={xauth}",
-            str(KUROCAT_BIN),
-        ],
-        check=True,
-    )
+
+def restart_kurocat_desktop() -> None:
+    """Cleanly starts/restarts KuroCat in the user's systemd desktop scope."""
+    unit_file = Path.home() / ".config" / "systemd" / "user" / "kurocat.service"
+    subprocess.run(["systemctl", "--user", "stop", "kurocat.service"], check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    subprocess.run(["pkill", "-TERM", "-x", "KuroCat"], check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    time.sleep(0.6)
+
+    if unit_file.is_file():
+        subprocess.run(["systemctl", "--user", "daemon-reload"], check=False)
+        subprocess.run(["systemctl", "--user", "reset-failed", "kurocat.service"], check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        subprocess.run(["systemctl", "--user", "start", "kurocat.service"], check=True)
+    else:
+        display = os.environ.get("DISPLAY", ":1")
+        xauth = os.environ.get("XAUTHORITY", f"/run/user/{os.getuid()}/gdm/Xauthority")
+        subprocess.run(
+            [
+                "systemd-run",
+                "--user",
+                "--unit=kurocat",
+                "--collect",
+                "-p",
+                f"Environment=DISPLAY={display}",
+                "-p",
+                f"Environment=XAUTHORITY={xauth}",
+                str(KUROCAT_BIN),
+            ],
+            check=True,
+        )
     for _ in range(20):
         time.sleep(0.35)
         h = check_health()
@@ -269,20 +291,54 @@ def main(argv: list[str]) -> int:
         build_and_stage_packages()
         return 0
 
+    if cmd in ("start", "restart"):
+        restart_kurocat_desktop()
+        time.sleep(0.8)
+        mcp_call("trigger_action", {"action": "wake", "source": "爱湫 · AIQ", "text": "爱湫上线待命！🤖💚", "ttlMs": 4500, "sound": True})
+        return 0
+
+    if cmd == "stop":
+        subprocess.run(["systemctl", "--user", "stop", "kurocat.service"], check=False)
+        subprocess.run(["pkill", "-TERM", "-x", "KuroCat"], check=False)
+        print("[AiQiu] Stopped desktop pet.")
+        return 0
+
     if cmd in ("rebuild", "install"):
         build_and_stage_packages()
         restart_kurocat_desktop()
-        time.sleep(1.2)
+        time.sleep(1.0)
+        cleanup_imported_dropin_duplicates()
+        # Apply low-overhead 30 FPS eco frame cap & fullscreen yield by default
+        mcp_call("update_settings", {"fpsCap": 30, "yieldOnFullscreen": True})
         mcp_call(
             "trigger_action",
             {
                 "action": "happy",
                 "source": "爱湫 · AIQ",
-                "text": "嗨！我是爱湫，已就位待命 🤖💚",
-                "ttlMs": 5500,
-                "sound": True,
+                "text": "嗨！我是爱湫，轻量化节能版已就位 🤖💚",
+                "ttlMs": 4500,
+                "sound": False,
             },
         )
+        return 0
+
+    if cmd == "eco":
+        sub = (argv[2] if len(argv) > 2 else "on").lower()
+        if sub == "off":
+            mcp_call("update_settings", {"fpsCap": 0, "soundEnabled": True, "soundMuted": False})
+            print("[AiQiu] Eco mode OFF (60 FPS + sound enabled)")
+        elif sub == "2d":
+            mcp_call(
+                "update_settings",
+                {"catBreed": "aiqiu-2d", "renderMode": "2d", "fpsCap": 30, "yieldOnFullscreen": True, "soundEnabled": False, "soundMuted": True},
+            )
+            print("[AiQiu] Ultra-Eco 2D mode ON (Zero WebGL + 30 FPS + silent)")
+        else:
+            mcp_call(
+                "update_settings",
+                {"fpsCap": 30, "yieldOnFullscreen": True, "soundEnabled": False, "soundMuted": True},
+            )
+            print("[AiQiu] Eco mode ON (30 FPS + fullscreen yield + silent audio thread saving)")
         return 0
 
     if cmd == "3d":

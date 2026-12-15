@@ -47,8 +47,9 @@ DIAL_UV_RADIUS = 0.095
 # Ear-horn vertical gradient UV strip: u in [0.55..0.95], v in [0.76..0.98]
 
 
-def build_texture_atlas(size: int = 1024) -> bytes:
-    """Renders 爱湫's 1024x1024 RGBA texture atlas and returns PNG bytes."""
+def build_texture_atlas(size: int = 512) -> bytes:
+    """Renders 爱湫's compact 512x512 RGBA texture atlas (-75% VRAM vs 1024x1024) and returns PNG bytes."""
+    sc = size / 1024.0
     img = Image.new("RGBA", (size, size), (238, 242, 232, 255))
     draw = ImageDraw.Draw(img)
     half = size // 2  # 512
@@ -122,16 +123,18 @@ def build_texture_atlas(size: int = 1024) -> bytes:
 
     # Forehead tiny sensor pinhole dot (matches reference photo!)
     cx_f = half // 2
-    fdraw.ellipse((cx_f - 4, int(half * 0.19) - 4, cx_f + 4, int(half * 0.19) + 4), fill=(52, 68, 34, 255))
+    dot_r = max(2, int(round(4 * sc)))
+    fdraw.ellipse((cx_f - dot_r, int(half * 0.19) - dot_r, cx_f + dot_r, int(half * 0.19) + dot_r), fill=(52, 68, 34, 255))
 
     # Cute gentle robot smile arc in lower-center yellow-green face
     mouth_y = int(half * 0.655)
+    mw, mh1, mh2 = int(round(26 * sc)), int(round(16 * sc)), int(round(12 * sc))
     fdraw.arc(
-        (cx_f - 26, mouth_y - 16, cx_f + 26, mouth_y + 12),
+        (cx_f - mw, mouth_y - mh1, cx_f + mw, mouth_y + mh2),
         start=20,
         end=160,
         fill=(72, 90, 38, 235),
-        width=4,
+        width=max(2, int(round(4 * sc))),
     )
     img.paste(face_img, (0, 0))
 
@@ -201,7 +204,7 @@ def build_texture_atlas(size: int = 1024) -> bytes:
         rr = float(rng.uniform(0.22, 0.64))
         sx = int(half * (0.5 + rr * 0.34 * math.cos(ang)))
         sy = int(half * (0.51 + rr * 0.38 * math.sin(ang)))
-        sr = int(rng.choice([2, 2, 3, 4]))
+        sr = max(1, int(round(float(rng.choice([2, 2, 3, 4])) * sc)))
         alpha = int(rng.integers(140, 245))
         edraw.ellipse((sx - sr, sy - sr, sx + sr, sy + sr), fill=(235, 228, 255, alpha))
 
@@ -213,9 +216,9 @@ def build_texture_atlas(size: int = 1024) -> bytes:
         start=35,
         end=145,
         fill=(186, 166, 255, 135),
-        width=14,
+        width=max(4, int(round(14 * sc))),
     )
-    shimmer = shimmer.filter(ImageFilter.GaussianBlur(radius=6))
+    shimmer = shimmer.filter(ImageFilter.GaussianBlur(radius=max(2, int(round(6 * sc)))))
     eye_img = Image.alpha_composite(eye_img, shimmer)
     edraw = ImageDraw.Draw(eye_img)
 
@@ -250,16 +253,21 @@ def build_texture_atlas(size: int = 1024) -> bytes:
         x0 = idx * sw_w
         draw.rectangle((x0, half, x0 + sw_w, int(size * 0.75)), fill=col)
 
-    # Bottom-left [0..512, 768..1024]: Joint Cap Dial with crisp white alignment tick-mark!
+    # Bottom-left [0..half, 0.75..1.0]: Joint Cap Dial with crisp white alignment tick-mark!
     draw.rectangle((0, int(size * 0.75), half, size), fill=(224, 230, 217, 255))
     dcx = int(size * DIAL_UV_CENTER[0])
     dcy = int(size * DIAL_UV_CENTER[1])
     dr = int(size * DIAL_UV_RADIUS)
-    draw.ellipse((dcx - dr, dcy - dr, dcx + dr, dcy + dr), fill=(215, 222, 207, 255), outline=(182, 191, 173, 255), width=6)
-    # Crisp white indicator tick-mark from mid-radius to outer rim (matches 爱湫's elbow/knee dials!)
+    draw.ellipse(
+        (dcx - dr, dcy - dr, dcx + dr, dcy + dr),
+        fill=(215, 222, 207, 255),
+        outline=(182, 191, 173, 255),
+        width=max(2, int(round(6 * sc))),
+    )
+    tick_hw = max(2, int(round(5 * sc)))
     draw.rounded_rectangle(
-        (dcx - 5, dcy + int(dr * 0.18), dcx + 5, dcy + int(dr * 0.84)),
-        radius=4,
+        (dcx - tick_hw, dcy + int(dr * 0.18), dcx + tick_hw, dcy + int(dr * 0.84)),
+        radius=max(2, int(round(4 * sc))),
         fill=(252, 254, 250, 255),
     )
 
@@ -443,7 +451,7 @@ def make_eye_dome(
     w_ang = 0.285
     h_ang = 0.305
 
-    grid = 22
+    grid = 14
     pos_list = []
     norm_list = []
     uv_list = []
@@ -573,7 +581,7 @@ def make_swept_tube(
             nf = normals_frame[end_idx]
             bf = binormals_frame[end_idx]
             cap_start = len(pos_list)
-            cap_rings = 5
+            cap_rings = 3
             for ir in range(cap_rings + 1):
                 phi = (ir / cap_rings) * (math.pi * 0.5)
                 cp, sp = math.cos(phi), math.sin(phi)
@@ -609,12 +617,13 @@ def make_limb_capsule(
     r0: float,
     r1: float,
     swatch: str,
-    segs: int = 12,
-    radial_segs: int = 20,
+    segs: int = 6,
+    radial_segs: int = 12,
+    cap_ends: bool = True,
 ) -> Tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
     pts = np.linspace(np.array(p0, dtype=np.float32), np.array(p1, dtype=np.float32), segs)
     rads = np.linspace(r0, r1, segs, dtype=np.float32)
-    return make_swept_tube(pts, rads, swatch=swatch, radial_segs=radial_segs, cap_ends=True)
+    return make_swept_tube(pts, rads, swatch=swatch, radial_segs=radial_segs, cap_ends=cap_ends)
 
 
 def make_joint_drum_x(
@@ -694,7 +703,7 @@ def make_joint_drum_x(
 # ---------------------------------------------------------------------------
 
 def build_aiqiu_glb(out_path: Path, atlas_preview_path: Path | None = None) -> bytes:
-    png_bytes = build_texture_atlas(1024)
+    png_bytes = build_texture_atlas(512)
     if atlas_preview_path is not None:
         atlas_preview_path.parent.mkdir(parents=True, exist_ok=True)
         atlas_preview_path.write_bytes(png_bytes)
@@ -731,107 +740,99 @@ def build_aiqiu_glb(out_path: Path, atlas_preview_path: Path | None = None) -> b
 
     mb = SkinnedMeshBuilder()
 
-    # ==================== HEAD (bone: head) ====================
+    # ==================== HEAD (bone: head) — Adaptive LOD ====================
     head_c = (0.0, 1.59, 0.04)
     head_r = (0.415, 0.380, 0.380)
     # 1. Main sculpted pearl-white helmet + front visor/cheeks/blush/smile texture
-    mb.add_part(*make_uv_ellipsoid(head_c, head_r, "white_armor", rings=40, sectors=52, uv_mode="helmet_front"), bidx["head"])
+    mb.add_part(*make_uv_ellipsoid(head_c, head_r, "white_armor", rings=26, sectors=36, uv_mode="helmet_front"), bidx["head"])
 
     # 2. Left & right 3D curved starry-galaxy anime eye domes
     mb.add_part(*make_eye_dome(head_c, head_r, side=-1), bidx["head"])
     mb.add_part(*make_eye_dome(head_c, head_r, side=+1), bidx["head"])
 
     # 3. Signature 3D Wavy Matcha-Green Eyebrow Ridge ("M" gull-wing brow!)
-    brow_n = 37
+    brow_n = 25
     brow_pts = []
     brow_rads = []
     for k in range(brow_n):
         t = (k / (brow_n - 1)) * 2.0 - 1.0  # -1 .. +1 across forehead
         bx = t * 0.322
-        # M-wave curve: dips cute & low at center bridge (t=0), arches high over eyes (|t|~0.55), curls up at tips!
         arch = 0.072 * math.sin(abs(t) * math.pi * 0.92) + 0.026 * (t * t)
         by = 1.668 + arch
-        # Hug the curved front surface of the helmet sphere
         rem = max(0.04, 1.0 - (bx / head_r[0]) ** 2 - ((by - head_c[1]) / head_r[1]) ** 2)
         bz = head_c[2] + math.sqrt(rem) * head_r[2] + 0.025
         brow_pts.append([bx, by, bz])
-        # Plump rounded brow thickness, slightly fuller over the outer arches & center crest
         rad = 0.040 + 0.013 * math.sin(abs(t) * math.pi * 0.85)
         brow_rads.append(rad)
     mb.add_part(
-        *make_swept_tube(np.array(brow_pts, dtype=np.float32), np.array(brow_rads, dtype=np.float32), "brow_green", radial_segs=16),
+        *make_swept_tube(np.array(brow_pts, dtype=np.float32), np.array(brow_rads, dtype=np.float32), "brow_green", radial_segs=10),
         bidx["head"],
     )
 
     # 4. Two Iconic Top Matcha-Sage Ear-Horn Pods + Two Cute Lower Olive Ear Nubs
     for side in (-1, 1):
-        # Upper rounded ear-horn pod (tilted outward & slightly back)
         ear_rot = rot_xyz(rx=-0.16, ry=0.0, rz=-side * 0.68)
         mb.add_part(
             *make_uv_ellipsoid(
                 (side * 0.335, 1.86, 0.00),
                 (0.122, 0.192, 0.110),
                 "sage_light",
-                rings=22,
-                sectors=28,
+                rings=14,
+                sectors=18,
                 rot=ear_rot,
                 uv_mode="ear_grad",
             ),
             bidx["head"],
         )
-        # Lower small rounded olive-green ear nub
         nub_rot = rot_xyz(rx=0.0, ry=0.0, rz=-side * 0.35)
         mb.add_part(
             *make_uv_ellipsoid(
                 (side * 0.415, 1.56, -0.01),
                 (0.060, 0.046, 0.050),
                 "matcha_main",
-                rings=14,
-                sectors=18,
+                rings=8,
+                sectors=12,
                 rot=nub_rot,
             ),
             bidx["head"],
         )
 
-    # 5. Neck collar actuator (bone: neck)
-    mb.add_part(*make_limb_capsule((0.0, 1.15, 0.01), (0.0, 1.26, 0.02), 0.095, 0.090, "dark_joint", segs=6), bidx["neck"])
+    # 5. Neck collar actuator (bone: neck — caps buried inside head & chest)
+    mb.add_part(*make_limb_capsule((0.0, 1.15, 0.01), (0.0, 1.26, 0.02), 0.095, 0.090, "dark_joint", segs=3, radial_segs=10, cap_ends=False), bidx["neck"])
 
     # ==================== TORSO & BACK HANDLE (chest, spine, hips) ====================
-    # Olive-matcha sculpted chest armor
-    mb.add_part(*make_uv_ellipsoid((0.0, 0.99, 0.01), (0.235, 0.215, 0.185), "matcha_main", rings=26, sectors=32), bidx["chest"])
-    # Subtle pearl-white upper-chest trim & side rib accents
+    mb.add_part(*make_uv_ellipsoid((0.0, 0.99, 0.01), (0.235, 0.215, 0.185), "matcha_main", rings=16, sectors=22), bidx["chest"])
     for side in (-1, 1):
         mb.add_part(
-            *make_uv_ellipsoid((side * 0.185, 0.95, 0.02), (0.062, 0.125, 0.125), "white_armor", rings=16, sectors=20),
+            *make_uv_ellipsoid((side * 0.185, 0.95, 0.02), (0.062, 0.125, 0.125), "white_armor", rings=10, sectors=14),
             bidx["chest"],
         )
-        # Signature Royal Cobalt-Blue circular shoulder rings!
         ring_rot = rot_xyz(ry=side * 0.20, rz=-side * 0.12)
         mb.add_part(
-            *make_uv_ellipsoid((side * 0.228, 1.03, 0.01), (0.036, 0.098, 0.098), "cobalt_blue", rings=18, sectors=24, rot=ring_rot),
+            *make_uv_ellipsoid((side * 0.228, 1.03, 0.01), (0.036, 0.098, 0.098), "cobalt_blue", rings=12, sectors=16, rot=ring_rot),
             bidx["chest"],
         )
 
-    # Cute U-shaped green carry-handle loop on upper back (matches reference photo!)
+    # Cute U-shaped green carry-handle loop on upper back
     handle_pts = []
     handle_rads = []
-    for k in range(19):
-        ang = (k / 18) * math.pi  # 0 .. pi
+    for k in range(13):
+        ang = (k / 12) * math.pi
         hx = math.cos(ang) * 0.095
         hy = 1.05 + math.sin(ang) * 0.018
         hz = -0.165 - math.sin(ang) * 0.075
         handle_pts.append([hx, hy, hz])
         handle_rads.append(0.019)
     mb.add_part(
-        *make_swept_tube(np.array(handle_pts, dtype=np.float32), np.array(handle_rads, dtype=np.float32), "brow_green", radial_segs=12),
+        *make_swept_tube(np.array(handle_pts, dtype=np.float32), np.array(handle_rads, dtype=np.float32), "brow_green", radial_segs=8, cap_ends=False),
         bidx["chest"],
     )
 
-    # Dark forest-green waist actuator (bone: spine)
-    mb.add_part(*make_limb_capsule((0.0, 0.72, 0.0), (0.0, 0.83, 0.0), 0.145, 0.155, "dark_joint", segs=8), bidx["spine"])
+    # Dark forest-green waist actuator (caps buried inside chest & pelvis)
+    mb.add_part(*make_limb_capsule((0.0, 0.72, 0.0), (0.0, 0.83, 0.0), 0.145, 0.155, "dark_joint", segs=4, radial_segs=12, cap_ends=False), bidx["spine"])
 
-    # Pearl-white rounded robot pelvis/hip chassis (bone: hips)
-    mb.add_part(*make_uv_ellipsoid((0.0, 0.66, -0.01), (0.205, 0.115, 0.165), "white_armor", rings=20, sectors=26), bidx["hips"])
+    # Pearl-white rounded robot pelvis/hip chassis
+    mb.add_part(*make_uv_ellipsoid((0.0, 0.66, -0.01), (0.205, 0.115, 0.165), "white_armor", rings=12, sectors=16), bidx["hips"])
 
     # ==================== ARMS & MECHANICAL HANDS ====================
     for side, prefix in [(+1, "left"), (-1, "right")]:
@@ -839,50 +840,41 @@ def build_aiqiu_glb(out_path: Path, atlas_preview_path: Path | None = None) -> b
         p_el = bpos[f"{prefix}LowerArm"]
         p_wr = bpos[f"{prefix}Hand"]
 
-        # Olive-green shoulder pad block inside white upper-arm yoke
         mb.add_part(
-            *make_uv_ellipsoid((p_sh[0], p_sh[1] + 0.012, p_sh[2]), (0.082, 0.086, 0.082), "brow_green", rings=16, sectors=20),
+            *make_uv_ellipsoid((p_sh[0], p_sh[1] + 0.012, p_sh[2]), (0.082, 0.086, 0.082), "brow_green", rings=10, sectors=14),
             bidx[f"{prefix}UpperArm"],
         )
-        # Pearl-white upper arm armor segment (plump rounded end overlaps seamlessly into elbow drum)
         p_ua_start = (p_sh[0] + side * 0.012, p_sh[1] - 0.030, p_sh[2])
         mb.add_part(
-            *make_limb_capsule(p_ua_start, p_el, 0.078, 0.074, "white_armor", segs=10, radial_segs=18),
+            *make_limb_capsule(p_ua_start, p_el, 0.078, 0.074, "white_armor", segs=5, radial_segs=12, cap_ends=False),
             bidx[f"{prefix}UpperArm"],
         )
-
-        # Round mechanical elbow drum with white alignment tick-mark dial on outer side!
         mb.add_part(
-            *make_joint_drum_x(p_el, half_width=0.078, radius=0.078, outer_side=side, radial_segs=22),
+            *make_joint_drum_x(p_el, half_width=0.078, radius=0.078, outer_side=side, radial_segs=14),
+            bidx[f"{prefix}LowerArm"],
+        )
+        mb.add_part(
+            *make_limb_capsule(p_el, p_wr, 0.076, 0.062, "white_armor", segs=5, radial_segs=12, cap_ends=False),
             bidx[f"{prefix}LowerArm"],
         )
 
-        # Sculpted tapered pearl-white forearm armor (bone: LowerArm)
-        mb.add_part(
-            *make_limb_capsule(p_el, p_wr, 0.076, 0.062, "white_armor", segs=10, radial_segs=18),
-            bidx[f"{prefix}LowerArm"],
-        )
-
-        # Dark-green robot palm (bone: Hand)
         palm_c = (p_wr[0] - side * 0.008, p_wr[1] - 0.012, p_wr[2] + 0.042)
         mb.add_part(
-            *make_uv_ellipsoid(palm_c, (0.055, 0.042, 0.058), "dark_joint", rings=14, sectors=18),
+            *make_uv_ellipsoid(palm_c, (0.055, 0.042, 0.058), "dark_joint", rings=10, sectors=12),
             bidx[f"{prefix}Hand"],
         )
 
-        # 3 Cute white articulated mechanical fingers + opposable thumb poised to press keys!
-        for f_idx, fx_off in enumerate([-0.030, 0.0, 0.030]):
+        for fx_off in (-0.030, 0.0, 0.030):
             f_base = (palm_c[0] + fx_off, palm_c[1] - 0.004, palm_c[2] + 0.044)
             f_mid = (f_base[0], f_base[1] - 0.018, f_base[2] + 0.038)
             f_tip = (f_base[0], f_base[1] - 0.042, f_base[2] + 0.056)
             f_pts = np.array([f_base, f_mid, f_tip], dtype=np.float32)
             f_rads = np.array([0.015, 0.014, 0.012], dtype=np.float32)
-            mb.add_part(*make_swept_tube(f_pts, f_rads, "white_armor", radial_segs=10), bidx[f"{prefix}Hand"])
+            mb.add_part(*make_swept_tube(f_pts, f_rads, "white_armor", radial_segs=6), bidx[f"{prefix}Hand"])
 
-        # Thumb on inner side of hand
         th_base = (palm_c[0] - side * 0.042, palm_c[1] - 0.008, palm_c[2] + 0.012)
         th_tip = (th_base[0] - side * 0.018, th_base[1] - 0.026, th_base[2] + 0.045)
-        mb.add_part(*make_limb_capsule(th_base, th_tip, 0.016, 0.013, "white_armor", segs=5, radial_segs=10), bidx[f"{prefix}Hand"])
+        mb.add_part(*make_limb_capsule(th_base, th_tip, 0.016, 0.013, "white_armor", segs=3, radial_segs=6), bidx[f"{prefix}Hand"])
 
     # ==================== LEGS & ROYAL-BLUE ROBOT SHOES ====================
     for side, prefix in [(+1, "left"), (-1, "right")]:
@@ -890,24 +882,20 @@ def build_aiqiu_glb(out_path: Path, atlas_preview_path: Path | None = None) -> b
         p_kn = bpos[f"{prefix}LowerLeg"]
         p_ft = bpos[f"{prefix}Foot"]
 
-        # Olive-green hip joint block
         mb.add_part(
-            *make_uv_ellipsoid((p_hip[0], p_hip[1] - 0.02, p_hip[2] + 0.02), (0.072, 0.068, 0.078), "brow_green", rings=14, sectors=18),
+            *make_uv_ellipsoid((p_hip[0], p_hip[1] - 0.02, p_hip[2] + 0.02), (0.072, 0.068, 0.078), "brow_green", rings=8, sectors=12),
             bidx[f"{prefix}UpperLeg"],
         )
-        # Pearl-white thigh
         mb.add_part(
-            *make_limb_capsule(p_hip, p_kn, 0.082, 0.076, "white_armor", segs=8, radial_segs=18),
+            *make_limb_capsule(p_hip, p_kn, 0.082, 0.076, "white_armor", segs=4, radial_segs=12, cap_ends=False),
             bidx[f"{prefix}UpperLeg"],
         )
-        # Knee joint drum with outer tick-mark dial
         mb.add_part(
-            *make_joint_drum_x(p_kn, half_width=0.078, radius=0.076, outer_side=side, radial_segs=20),
+            *make_joint_drum_x(p_kn, half_width=0.078, radius=0.076, outer_side=side, radial_segs=14),
             bidx[f"{prefix}LowerLeg"],
         )
-        # Flared two-tone lower leg (pearl-white inner/front + light sage outer/calf shell)
         mb.add_part(
-            *make_limb_capsule(p_kn, p_ft, 0.076, 0.096, "white_armor", segs=9, radial_segs=18),
+            *make_limb_capsule(p_kn, p_ft, 0.076, 0.096, "white_armor", segs=4, radial_segs=12, cap_ends=False),
             bidx[f"{prefix}LowerLeg"],
         )
         mb.add_part(
@@ -917,18 +905,18 @@ def build_aiqiu_glb(out_path: Path, atlas_preview_path: Path | None = None) -> b
                 0.068,
                 0.088,
                 "sage_light",
-                segs=8,
-                radial_segs=16,
+                segs=4,
+                radial_segs=10,
+                cap_ends=False,
             ),
             bidx[f"{prefix}LowerLeg"],
         )
-        # Royal-blue sporty robot sneaker + dark navy sole (feet grounded cleanly at y = 0.0)
         mb.add_part(
-            *make_uv_ellipsoid((p_ft[0], 0.062, p_ft[2] + 0.035), (0.095, 0.056, 0.135), "cobalt_blue", rings=16, sectors=22),
+            *make_uv_ellipsoid((p_ft[0], 0.062, p_ft[2] + 0.035), (0.095, 0.056, 0.135), "cobalt_blue", rings=10, sectors=14),
             bidx[f"{prefix}Foot"],
         )
         mb.add_part(
-            *make_uv_ellipsoid((p_ft[0], 0.024, p_ft[2] + 0.036), (0.098, 0.024, 0.140), "navy_sole", rings=12, sectors=20),
+            *make_uv_ellipsoid((p_ft[0], 0.024, p_ft[2] + 0.036), (0.098, 0.024, 0.140), "navy_sole", rings=8, sectors=12),
             bidx[f"{prefix}Foot"],
         )
 

@@ -74,25 +74,90 @@ mkdir -p "${HOME}/.local/lib/kurocat" \
          "${HOME}/.local/bin" \
          "${HOME}/.local/share/applications" \
          "${HOME}/.local/share/icons/hicolor" \
-         "${HOME}/.config/autostart"
+         "${HOME}/.config/autostart" \
+         "${HOME}/.config/systemd/user"
 
 install -m 755 "${EXTRACT_DIR}/usr/bin/KuroCat" "${HOME}/.local/lib/kurocat/KuroCat"
 cp -r "${EXTRACT_DIR}/usr/share/icons/hicolor/"* "${HOME}/.local/share/icons/hicolor/"
 
 cat > "${HOME}/.local/bin/KuroCat" << 'EOF'
 #!/usr/bin/env bash
+# Auto-import graphical session env when launched from systemd --user
+if [ -z "${DISPLAY:-}" ] || [ -z "${XAUTHORITY:-}" ]; then
+  eval "$(systemctl --user show-environment 2>/dev/null | grep -E '^(DISPLAY|XAUTHORITY|WAYLAND_DISPLAY|DBUS_SESSION_BUS_ADDRESS)=' || true)"
+  export DISPLAY="${DISPLAY:-:0}"
+fi
+
 # Prevent WebKitGTK 2.50+ DMABUF divide-by-zero crash on NVIDIA EGL drivers
 export WEBKIT_DISABLE_DMABUF_RENDERER="${WEBKIT_DISABLE_DMABUF_RENDERER:-1}"
+
+# Converge WebKit Skia / JSC / glibc memory & thread pools on high-core workstations
+export WEBKIT_SKIA_CPU_PAINTING_THREADS="${WEBKIT_SKIA_CPU_PAINTING_THREADS:-2}"
+export WEBKIT_SKIA_GPU_PAINTING_THREADS="${WEBKIT_SKIA_GPU_PAINTING_THREADS:-1}"
+export WEBKIT_SKIA_MSAA_SAMPLE_COUNT="${WEBKIT_SKIA_MSAA_SAMPLE_COUNT:-0}"
+export JSC_numberOfGCMarkers="${JSC_numberOfGCMarkers:-2}"
+export MALLOC_ARENA_MAX="${MALLOC_ARENA_MAX:-2}"
+export GST_REGISTRY_UPDATE="no"
+
 exec "${HOME}/.local/lib/kurocat/KuroCat" "$@"
 EOF
 chmod 755 "${HOME}/.local/bin/KuroCat"
 ln -sf "${HOME}/.local/bin/KuroCat" "${HOME}/.local/bin/kurocat"
 
+# Auto-detect Intel Hybrid Efficiency E-cores (e.g. CPU 16-31 on i9-14900K) to keep P-cores 100% free
+ECORE_AFFINITY="$("${PYTHON_BIN}" -c '
+import subprocess
+try:
+    out = subprocess.check_output(["lscpu", "-e=CPU,MAXMHZ"], text=True).strip().splitlines()[1:]
+    rows = []
+    for line in out:
+        p = line.split()
+        if len(p) >= 2:
+            rows.append((int(p[0]), float(p[1])))
+    if rows:
+        max_mhz = max(m for _, m in rows)
+        ecores = [str(c) for c, m in rows if m < max_mhz * 0.90]
+        if len(ecores) >= 4:
+            print(" ".join(ecores))
+except Exception:
+    pass
+')"
+
+AFFINITY_LINE=""
+if [ -n "${ECORE_AFFINITY}" ]; then
+  echo "[AiQiu-Install] Hybrid CPU detected — pinning desktop pet to Efficiency E-cores: ${ECORE_AFFINITY}"
+  AFFINITY_LINE="CPUAffinity=${ECORE_AFFINITY}"
+fi
+
+cat > "${HOME}/.config/systemd/user/kurocat.service" << EOF
+[Unit]
+Description=KuroCat Desktop Pet (AiQiu Low-Overhead Edition)
+After=graphical-session.target
+
+[Service]
+Type=simple
+ExecStart=${HOME}/.local/bin/KuroCat
+Nice=10
+CPUWeight=20
+CPUQuota=35%
+IOSchedulingClass=idle
+MemoryHigh=420M
+MemoryMax=600M
+${AFFINITY_LINE}
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=graphical-session.target
+EOF
+
+systemctl --user daemon-reload >/dev/null 2>&1 || true
+
 cat > "${HOME}/.local/share/applications/KuroCat.desktop" << EOF
 [Desktop Entry]
 Categories=Utility;
 Comment=Minimalist desktop companion (AiQiu Edition)
-Exec=env WEBKIT_DISABLE_DMABUF_RENDERER=1 ${HOME}/.local/bin/KuroCat
+Exec=systemctl --user start kurocat.service
 StartupWMClass=KuroCat
 Icon=KuroCat
 Name=KuroCat
@@ -105,7 +170,7 @@ cat > "${HOME}/.config/autostart/kurocat.desktop" << EOF
 Type=Application
 Name=KuroCat
 Comment=Minimalist desktop companion (AiQiu Edition)
-Exec=env WEBKIT_DISABLE_DMABUF_RENDERER=1 ${HOME}/.local/bin/KuroCat
+Exec=systemctl --user start kurocat.service
 Icon=KuroCat
 Terminal=false
 X-GNOME-Autostart-enabled=true
