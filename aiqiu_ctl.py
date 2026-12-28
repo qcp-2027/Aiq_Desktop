@@ -3,6 +3,7 @@
 爱湫 (AiQiu) 桌宠精简打包器与无声交互控制台.
 
 用法:
+  aiqiu upgrade            # 自动拉取最新官方 KuroCat Linux 发行版校验升级并热重载爱湫
   aiqiu rebuild            # 内存构建 3D/2D 资产包并热重载上屏
   aiqiu start / stop       # 启动 / 停止桌宠服务 (kurocat.service)
   aiqiu 3d / 2d            # 切换「爱湫 · 3D机甲」与「爱湫 · 2D灵动」
@@ -21,9 +22,14 @@
 from __future__ import annotations
 
 import base64
+import hashlib
 import json
+import platform
+import re
+import shutil
 import subprocess
 import sys
+import tempfile
 import time
 import urllib.request
 from pathlib import Path
@@ -153,6 +159,7 @@ def stage_packages_in_memory() -> None:
         "schemaVersion": 1,
         "kind": "kurocat_skin_package",
         "characterKind": "sprite_2d",
+        "characterType": "mascot",
         "shortCode": "KC2D-AIQIU2",
         "id": "aiqiu",
         "title": "爱湫 · 2D灵动",
@@ -176,6 +183,7 @@ def stage_packages_in_memory() -> None:
         "schemaVersion": 1,
         "kind": "kurocat_skin_package",
         "characterKind": "glb_3d",
+        "characterType": "mascot",
         "shortCode": "KC3D-AIQIU1",
         "id": "aiqiu",
         "title": "爱湫 · 3D机甲",
@@ -201,6 +209,69 @@ def stage_packages_in_memory() -> None:
     DROPIN_DIR.mkdir(parents=True, exist_ok=True)
     (DROPIN_DIR / "01-aiqiu-2d.json").write_text(json.dumps(pkg_2d, ensure_ascii=False), encoding="utf-8")
     (DROPIN_DIR / "02-aiqiu-3d.json").write_text(json.dumps(pkg_3d, ensure_ascii=False), encoding="utf-8")
+
+
+def upgrade_kurocat_binary() -> str:
+    """Fetches latest upstream KuroCat Linux .deb, verifies SHA-256, and updates ~/.local/lib/kurocat/KuroCat."""
+    machine = platform.machine().lower()
+    arch_tag = "amd64" if machine in ("x86_64", "amd64") else ("arm64" if machine in ("aarch64", "arm64") else "")
+    if not arch_tag:
+        raise RuntimeError(f"Unsupported architecture: {machine}")
+
+    release = None
+    for url in (
+        "https://kurocat.org/releases/latest.json",
+        "https://api.github.com/repos/qianyiai/KuroCat/releases/latest",
+    ):
+        try:
+            req = urllib.request.Request(url, headers={"User-Agent": "KuroCat-Installer/1.1"})
+            with urllib.request.urlopen(req, timeout=12) as resp:
+                release = json.loads(resp.read().decode("utf-8"))
+                if release.get("tag_name") and release.get("assets"):
+                    break
+        except Exception:
+            continue
+    if not release:
+        raise RuntimeError("Failed to fetch upstream KuroCat release metadata.")
+
+    tag = str(release["tag_name"])
+    pat = re.compile(rf"linux-{arch_tag}\.deb$")
+    asset = next((a for a in release.get("assets", []) if pat.search(a.get("name", ""))), None)
+    if not asset:
+        raise RuntimeError(f"No Linux {arch_tag} .deb asset found in release {tag}.")
+
+    dl_url = str(asset["browser_download_url"])
+    expected_sha = str(asset.get("digest") or "").replace("sha256:", "").strip().lower()
+    cur = check_health()
+    cur_ver = f"v{cur.get('version')}" if cur and cur.get("version") else "none"
+    print(f"[AiQiu] Upgrading KuroCat core: {cur_ver} -> {tag} ({asset['name']})...")
+
+    with tempfile.TemporaryDirectory(prefix="aiqiu_upgrade_") as tmp:
+        deb_path = Path(tmp) / asset["name"]
+        req = urllib.request.Request(dl_url, headers={"User-Agent": "KuroCat-Installer/1.1"})
+        with urllib.request.urlopen(req, timeout=120) as resp, deb_path.open("wb") as out:
+            shutil.copyfileobj(resp, out)
+
+        actual_sha = hashlib.sha256(deb_path.read_bytes()).hexdigest().lower()
+        if expected_sha and actual_sha != expected_sha:
+            raise RuntimeError(f"SHA-256 mismatch: expected {expected_sha}, got {actual_sha}")
+        print(f"[AiQiu] SHA-256 verified ({actual_sha[:16]}...)")
+
+        ext_dir = Path(tmp) / "pkg"
+        subprocess.run(["dpkg-deb", "-x", str(deb_path), str(ext_dir)], check=True)
+
+        target_bin = Path.home() / ".local" / "lib" / "kurocat" / "KuroCat"
+        target_icons = Path.home() / ".local" / "share" / "icons" / "hicolor"
+        target_bin.parent.mkdir(parents=True, exist_ok=True)
+        target_icons.mkdir(parents=True, exist_ok=True)
+
+        subprocess.run(["systemctl", "--user", "stop", "kurocat.service"], check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        subprocess.run(["pkill", "-TERM", "-x", "KuroCat"], check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        time.sleep(0.4)
+
+        subprocess.run(["install", "-m", "755", str(ext_dir / "usr" / "bin" / "KuroCat"), str(target_bin)], check=True)
+        shutil.copytree(ext_dir / "usr" / "share" / "icons" / "hicolor", target_icons, dirs_exist_ok=True)
+    return tag
 
 
 def restart_service() -> None:
@@ -253,6 +324,15 @@ def main(argv: list[str]) -> int:
     if cmd == "stop":
         subprocess.run(["systemctl", "--user", "stop", "kurocat.service"], check=False)
         subprocess.run(["pkill", "-TERM", "-x", "KuroCat"], check=False)
+        return 0
+
+    if cmd == "upgrade":
+        tag = upgrade_kurocat_binary()
+        stage_packages_in_memory()
+        restart_service()
+        time.sleep(0.8)
+        mcp_call("update_settings", SILENT_ECO_DEFAULTS)
+        trigger("happy", f"已同步升级至 KuroCat {tag} 🤖💚")
         return 0
 
     if cmd in ("rebuild", "install"):

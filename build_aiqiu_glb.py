@@ -707,8 +707,8 @@ def build_aiqiu_glb(out_path: Path | None = None, atlas_preview_path: Path | Non
         ("hips",           0, (0.00, 0.64,  0.00)),   # 1
         ("spine",          1, (0.00, 0.78,  0.00)),   # 2
         ("chest",          2, (0.00, 0.96,  0.00)),   # 3
-        ("neck",           3, (0.00, 1.19,  0.01)),   # 4
-        ("head",           4, (0.00, 1.25,  0.02)),   # 5
+        ("neck",           3, (0.00, 1.18,  0.01)),   # 4
+        ("head",           4, (0.00, 1.42,  0.02)),   # 5  (true cranial pivot -> centers v5.2.8 getHeadFocusBox portrait on eyes!)
         # Anatomical Left (+X = viewer right)
         ("leftShoulder",   3, (0.19, 1.06,  0.00)),   # 6
         ("leftUpperArm",   6, (0.29, 1.03,  0.00)),   # 7
