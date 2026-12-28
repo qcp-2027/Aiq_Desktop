@@ -29,5 +29,6 @@ ENV/
 Thumbs.db
 *.swp
 *~
+.agy-tmp-*
 .idea/
 .vscode/
