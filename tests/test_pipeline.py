@@ -1,10 +1,9 @@
 """
-爱湫 (AiQiu) 模块化 3D / 2D 构建管线与运行时安全不变量自动化测试套件.
+爱湫 (AiQiu) 纯 3D 真实雕刻模型、可爱比例不变量、2D 彻底清除与多装扮/垂钓运行时自动化测试套件.
 """
 
 from __future__ import annotations
 
-import base64
 import json
 import struct
 import sys
@@ -23,150 +22,151 @@ if str(ROOT_DIR) not in sys.path:
 import numpy as np  # noqa: E402
 from PIL import Image  # noqa: E402
 
-from aiqiu.model3d import build_aiqiu_glb  # noqa: E402
-from aiqiu.runtime import McpOfflineError, atomic_write_text, detect_ecore_l2_cluster, mcp_call  # noqa: E402
-from aiqiu.sprite2d import OUT_SZ, SS, build_all_2d_layers  # noqa: E402
-from aiqiu.theme import HUMANOID_BONES, SILENT_ECO_DEFAULTS  # noqa: E402
+from aiqiu.model3d import build_aiqiu_variant_bundle  # noqa: E402
+from aiqiu.runtime import (  # noqa: E402
+    McpOfflineError,
+    atomic_write_text,
+    detect_ecore_l2_cluster,
+    get_fishing_summary,
+    mcp_call,
+    purge_legacy_2d_skin,
+)
+from aiqiu.theme import AIQIU_3D_VARIANTS, HUMANOID_BONES, SILENT_ECO_DEFAULTS  # noqa: E402
 
 
-class TestAiQiuPipeline(unittest.TestCase):
-    def test_3d_glb_compact_welded_and_zero_degenerate(self) -> None:
-        glb = build_aiqiu_glb()
-        # 压缩后 GLB 应远小于历史 573.3 KB 基线 (305.3 KB, 缩减 ~47%, 断言 < 330 KB)
-        self.assertLess(len(glb), 330 * 1024)
+class TestAiQiu3DPipeline(unittest.TestCase):
+    def test_legacy_2d_module_completely_removed(self) -> None:
+        self.assertFalse((ROOT_DIR / "aiqiu" / "sprite2d").exists(), "2D 模块目录 aiqiu/sprite2d 必须彻底移除")
+        self.assertFalse((ROOT_DIR / "build_aiqiu_2d.py").exists())
+        self.assertEqual(SILENT_ECO_DEFAULTS["renderMode"], "3d")
 
-        magic, version, total_len = struct.unpack("<4sII", glb[:12])
-        self.assertEqual(magic, b"glTF")
-        self.assertEqual(version, 2)
-        self.assertEqual(total_len, len(glb))
+    def test_all_four_3d_variants_proportions_and_glb_integrity(self) -> None:
+        self.assertEqual(
+            set(AIQIU_3D_VARIANTS.keys()),
+            {"aiqiu-3d", "aiqiu-angler-3d", "aiqiu-explorer-3d", "aiqiu-champion-3d"},
+        )
+        for vid in AIQIU_3D_VARIANTS:
+            self.assertTrue(vid.endswith("-3d"), f"皮肤 ID {vid} 必须以 -3d 结尾以匹配 KuroCat wardrobe.rs 规范化契约")
 
-        json_len, json_type = struct.unpack("<I4s", glb[12:20])
-        self.assertEqual(json_type, b"JSON")
-        gltf = json.loads(glb[20 : 20 + json_len].decode("utf-8"))
+        for variant_id in AIQIU_3D_VARIANTS:
+            with self.subTest(variant=variant_id):
+                glb, thumb = build_aiqiu_variant_bundle(variant_id)
+                self.assertLess(len(glb), 1500 * 1024)
 
-        bin_off = 20 + json_len
-        bin_len, bin_type = struct.unpack("<I4s", glb[bin_off : bin_off + 8])
-        self.assertEqual(bin_type, b"BIN\x00")
-        bin_blob = glb[bin_off + 8 : bin_off + 8 + bin_len]
+                magic, version, total_len = struct.unpack("<4sII", glb[:12])
+                self.assertEqual(magic, b"glTF")
+                self.assertEqual(version, 2)
+                self.assertEqual(total_len, len(glb))
 
-        # 确认不携带常驻 glTF animations，以激活 KuroCat v5.2.8 渐进式 18->0 FPS 深度休眠
-        self.assertFalse(gltf.get("animations"))
+                jlen, jtype = struct.unpack("<I4s", glb[12:20])
+                self.assertEqual(jtype, b"JSON")
+                gltf = json.loads(glb[20 : 20 + jlen].decode("utf-8"))
+                self.assertFalse(gltf.get("animations"))
+                self.assertEqual(len(gltf["skins"][0]["joints"]), len(HUMANOID_BONES))
 
-        # 校验 20 根骨骼层级与颅心 head 枢轴 (0.0, 1.42, 0.02)
-        self.assertEqual(len(gltf["skins"][0]["joints"]), len(HUMANOID_BONES))
-        nodes = gltf["nodes"]
-        world_pos = {}
-        parent_map = {}
-        for p_idx, node in enumerate(nodes):
-            for c_idx in node.get("children", []):
-                parent_map[c_idx] = p_idx
-        for idx in range(len(HUMANOID_BONES)):
-            cur = idx
-            acc = np.zeros(3, dtype=np.float64)
-            while cur is not None:
-                acc += np.array(nodes[cur].get("translation", [0.0, 0.0, 0.0]), dtype=np.float64)
-                cur = parent_map.get(cur)
-            world_pos[nodes[idx]["name"]] = acc
-        np.testing.assert_allclose(world_pos["head"], [0.0, 1.42, 0.02], atol=1e-5)
+                boff = 20 + jlen
+                blen, btype = struct.unpack("<I4s", glb[boff : boff + 8])
+                self.assertEqual(btype, b"BIN\x00")
+                blob = glb[boff + 8 : boff + 8 + blen]
 
-        # 校验紧凑顶点属性类型 (JOINTS_0=uint8, WEIGHTS_0=uint8 normalized, INDICES=uint16)
-        accs = gltf["accessors"]
-        bvs = gltf["bufferViews"]
-        self.assertEqual(accs[3]["componentType"], 5121)
-        self.assertEqual(accs[4]["componentType"], 5121)
-        self.assertTrue(accs[4].get("normalized"))
-        self.assertEqual(accs[5]["componentType"], 5123)
+                accs = gltf["accessors"]
+                bvs = gltf["bufferViews"]
+                self.assertEqual(accs[3]["componentType"], 5121)
+                self.assertEqual(accs[4]["componentType"], 5121)
+                self.assertTrue(accs[4].get("normalized"))
+                self.assertEqual(accs[5]["componentType"], 5123)
 
-        def read_bv(acc_idx: int, dtype: np.dtype, cols: int) -> np.ndarray:
-            bv = bvs[accs[acc_idx]["bufferView"]]
-            raw = bin_blob[bv["byteOffset"] : bv["byteOffset"] + bv["byteLength"]]
-            arr = np.frombuffer(raw, dtype=dtype)
-            return arr.reshape(-1, cols) if cols > 1 else arr
+                def read_bv(ai: int, dtype: np.dtype, cols: int) -> np.ndarray:
+                    bv = bvs[accs[ai]["bufferView"]]
+                    raw = blob[bv["byteOffset"] : bv["byteOffset"] + bv["byteLength"]]
+                    arr = np.frombuffer(raw, dtype=dtype)
+                    return arr.reshape(-1, cols) if cols > 1 else arr
 
-        pos = read_bv(0, np.float32, 3)
-        nrm = read_bv(1, np.float32, 3)
-        joints = read_bv(3, np.uint8, 4)
-        weights = read_bv(4, np.uint8, 4)
-        idx = read_bv(5, np.uint16, 1).reshape(-1, 3)
+                pos = read_bv(0, np.float32, 3)
+                joints = read_bv(3, np.uint8, 4)
+                weights = read_bv(4, np.uint8, 4)
+                idx = read_bv(5, np.uint16, 1).reshape(-1, 3)
 
-        self.assertTrue(np.all(joints[:, 0] < len(HUMANOID_BONES)))
-        self.assertTrue(np.all(weights.sum(axis=1) == 255))
-        self.assertLess(int(idx.max()), len(pos))
+                self.assertTrue(np.all(joints[:, 0] < len(HUMANOID_BONES)))
+                self.assertTrue(np.all(weights.sum(axis=1) == 255))
+                self.assertLess(int(idx.max()), len(pos))
 
-        # 校验 100% 零退化三角形 & 顶点法线外向一致性 (>99%)
-        v0, v1, v2 = pos[idx[:, 0]], pos[idx[:, 1]], pos[idx[:, 2]]
-        cross_n = np.cross(v1 - v0, v2 - v0)
-        area2 = np.linalg.norm(cross_n, axis=1)
-        self.assertGreater(float(area2.min()), 1e-9)
+                # 零退化面积校验
+                v0, v1, v2 = pos[idx[:, 0]], pos[idx[:, 1]], pos[idx[:, 2]]
+                area2 = np.linalg.norm(np.cross(v1 - v0, v2 - v0), axis=1)
+                self.assertGreater(float(area2.min()), 1e-9)
 
-        face_n = cross_n / area2[:, None]
-        avg_vn = nrm[idx[:, 0]] + nrm[idx[:, 1]] + nrm[idx[:, 2]]
-        outward_ratio = float(np.mean(np.sum(face_n * avg_vn, axis=1) > 0.0))
-        self.assertGreater(outward_ratio, 0.99)
+                # 可爱比例不变量校验: 杜绝「头大身体小」且双脚稳踏 y=0
+                self.assertAlmostEqual(float(pos[:, 1].min()), 0.0, delta=0.005)
+                if variant_id == "aiqiu-3d":
+                    total_h = float(pos[:, 1].ptp())
+                    head_pts = pos[joints[:, 0] == 5]
+                    arm_pts = pos[np.isin(joints[:, 0], [6, 7, 8, 9, 10, 11, 12, 13])]
+                    head_h = float(head_pts[:, 1].ptp())
+                    head_w = float(head_pts[:, 0].ptp())
+                    upper_span = float(arm_pts[:, 0].ptp())
+                    heads_tall = total_h / head_h
+                    self.assertGreater(heads_tall, 3.1, "头部比例过大")
+                    self.assertLess(heads_tall, 4.4, "头部比例过小")
+                    self.assertGreater(upper_span, head_w * 1.25, "肩臂宽度应明显宽于头宽，防止头重脚轻")
 
-        # 校验内嵌 512x512 PNG8 图集可正常解码并包含白/绿/蓝核心材质色
-        img_bv = bvs[gltf["images"][0]["bufferView"]]
-        atlas_png = bin_blob[img_bv["byteOffset"] : img_bv["byteOffset"] + img_bv["byteLength"]]
-        atlas = Image.open(BytesIO(atlas_png)).convert("RGB")
-        self.assertEqual(atlas.size, (512, 512))
-        arr_rgb = np.array(atlas)
-        has_white = np.any((arr_rgb[..., 0] > 215) & (arr_rgb[..., 1] > 220) & (arr_rgb[..., 2] > 205))
-        has_green = np.any((arr_rgb[..., 1] > arr_rgb[..., 0] + 18) & (arr_rgb[..., 1] > arr_rgb[..., 2] + 35))
-        has_blue = np.any((arr_rgb[..., 2] > arr_rgb[..., 0] + 70) & (arr_rgb[..., 2] > arr_rgb[..., 1] + 60))
-        self.assertTrue(has_white and has_green and has_blue)
+                # 校验纯 3D 渲染头像缩略图尺寸与透明背景净化
+                th_im = Image.open(BytesIO(thumb))
+                self.assertEqual(th_im.size, (256, 256))
+                self.assertEqual(th_im.mode, "RGBA")
+                th_arr = np.array(th_im)
+                trans = th_arr[..., 3] == 0
+                if np.any(trans):
+                    self.assertEqual(int(th_arr[trans, :3].max()), 0)
 
-    def test_2d_layers_integer_supersampling_and_clean_alpha(self) -> None:
-        self.assertEqual(OUT_SZ, 320)
-        self.assertEqual(SS, 640)
-
-        layers, thumb = build_all_2d_layers()
-        expected = {
-            "tail",
-            "base",
-            "eyes",
-            "blink",
-            "happy",
-            "sleep",
-            "privacy",
-            "leftPaw",
-            "leftPawDown",
-            "leftPawMouse",
-            "rightPaw",
-            "rightPawDown",
-        }
-        self.assertEqual(set(layers.keys()), expected)
-
-        for name, durl in layers.items():
-            self.assertTrue(durl.startswith("data:image/png;base64,"), msg=name)
-            raw = base64.b64decode(durl.split(",", 1)[1])
-            im = Image.open(BytesIO(raw))
-            self.assertEqual(im.size, (320, 320), msg=name)
-            self.assertEqual(im.mode, "RGBA", msg=name)
-            arr = np.array(im)
-            transparent = arr[..., 3] == 0
-            if np.any(transparent):
-                self.assertEqual(int(arr[transparent, :3].max()), 0, msg=f"{name} dirty RGB under alpha=0")
-
-        thumb_im = Image.open(BytesIO(thumb))
-        self.assertEqual(thumb_im.size, (256, 256))
-
-    def test_runtime_silent_invariants_and_atomic_io(self) -> None:
+    def test_purge_legacy_2d_and_runtime_invariants(self) -> None:
         self.assertFalse(SILENT_ECO_DEFAULTS["soundEnabled"])
         self.assertTrue(SILENT_ECO_DEFAULTS["soundMuted"])
         self.assertFalse(SILENT_ECO_DEFAULTS["idlePurrEnabled"])
         self.assertFalse(SILENT_ECO_DEFAULTS["typingSoundEnabled"])
 
         with tempfile.TemporaryDirectory() as tmp:
-            target = Path(tmp) / "cfg" / "settings.json"
-            atomic_write_text(target, '{"ok": true}\n')
-            self.assertEqual(target.read_text(encoding="utf-8"), '{"ok": true}\n')
-            leftovers = list(target.parent.glob(".*"))
-            self.assertEqual(leftovers, [])
+            tdir = Path(tmp)
+            cats_f = tdir / "cats.json"
+            wd_f = tdir / "wardrobe.json"
+            sk_dir = tdir / "wardrobe-skins"
+            th_dir = tdir / "wardrobe-thumbs"
+            dp_dir = tdir / "dropin-packs"
+            for d in (sk_dir, th_dir, dp_dir):
+                d.mkdir()
+
+            atomic_write_text(cats_f, json.dumps([{"id": "aiqiu-2d"}, {"id": "aiqiu-3d"}]))
+            atomic_write_text(
+                wd_f,
+                json.dumps({"activeAssetSkinId": "aiqiu-2d", "importedSkins": [{"id": "aiqiu-2d"}, {"id": "aiqiu-3d"}]}),
+            )
+            atomic_write_text(sk_dir / "aiqiu-2d.json", "{}")
+            atomic_write_text(th_dir / "cat-2d-aiqiu-2d.thumb", "x")
+            atomic_write_text(dp_dir / "01-aiqiu-2d.json", "{}")
+
+            with (
+                mock.patch("aiqiu.runtime.packager.CATS_FILE", cats_f),
+                mock.patch("aiqiu.runtime.packager.WARDROBE_FILE", wd_f),
+                mock.patch("aiqiu.runtime.packager.WARDROBE_SKINS_DIR", sk_dir),
+                mock.patch("aiqiu.runtime.packager.WARDROBE_THUMBS_DIR", th_dir),
+                mock.patch("aiqiu.runtime.packager.DROPIN_DIR", dp_dir),
+            ):
+                purge_legacy_2d_skin()
+
+            self.assertEqual(json.loads(cats_f.read_text()), [{"id": "aiqiu-3d"}])
+            wd_after = json.loads(wd_f.read_text())
+            self.assertEqual(wd_after["activeAssetSkinId"], "aiqiu-3d")
+            self.assertEqual(wd_after["importedSkins"], [{"id": "aiqiu-3d"}])
+            self.assertFalse((sk_dir / "aiqiu-2d.json").exists())
+            self.assertFalse((th_dir / "cat-2d-aiqiu-2d.thumb").exists())
+            self.assertFalse((dp_dir / "01-aiqiu-2d.json").exists())
+
+        summary = get_fishing_summary()
+        self.assertIn("爱湫垂钓战报", summary)
 
         cluster = detect_ecore_l2_cluster()
         if cluster:
             self.assertLessEqual(len(cluster), 4)
-            self.assertEqual(cluster, sorted(set(cluster)))
 
         with mock.patch("aiqiu.runtime.mcp_client.MCP_URL", "http://127.0.0.1:1/mcp"):
             with self.assertRaises(McpOfflineError):

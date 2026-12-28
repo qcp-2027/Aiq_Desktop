@@ -222,13 +222,13 @@ def stop_service(timeout: float = 4.0) -> None:
     time.sleep(0.1)
 
 
-def restart_service(project_dir: Path | None = None) -> None:
-    """无竞态重启: 刷新运行配置 -> 彻底停止旧进程 -> 原子写入静音配置 -> 启动并等待 /health 就绪."""
+def restart_service(project_dir: Path | None = None, preferred_breed: str | None = None) -> None:
+    """无竞态重启: 刷新运行配置 -> 彻底停止旧进程 -> 清除旧 2D 残留并原子写入配置 -> 启动并等待 /health 就绪."""
     if project_dir is not None:
         write_runtime_configs(project_dir)
 
     stop_service()
-    preset_silent_settings()
+    preset_silent_settings(preferred_breed=preferred_breed)
 
     subprocess.run(
         ["systemctl", "--user", "import-environment", "DISPLAY", "XAUTHORITY", "WAYLAND_DISPLAY", "DBUS_SESSION_BUS_ADDRESS"],

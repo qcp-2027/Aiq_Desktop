@@ -1,27 +1,29 @@
-# 爱湫 (AiQiu) 模块化低占桌宠工程 (`aiqiu_desktop_pet`)
+# 爱湫 (AiQiu) 纯 3D 模块化多装扮桌宠工程 (`aiqiu_desktop_pet`)
 
-基于 **KuroCat (MIT)** 开放角色架构为本机机器人 **爱湫 (AiQiu)** 定制的 **纯无声、单 L2 能效核簇隔离、3D 全骨骼 & 2D 多表情** 模块化桌宠套件。
+基于 **KuroCat (MIT)** 开放角色架构与 `eir_model_editor` **AIQ11 Pro 真实雕刻三维网格/光学面罩贴图** 定制的 **纯 3D、均衡萌系比例、多主题装扮、三场景垂钓、单 L2 能效核簇隔离且零音频开销** 的桌宠套件。
 
 ## 模块化项目架构
 
 ```text
 aiqiu_desktop_pet/
-├── aiqiu/                      # 核心模块化 Python 包 (全程零 .pyc 字节码污染)
-│   ├── theme.py                # 统一配色色板、20 骨骼布局 (颅心 head 枢轴) 与无声低占常量
-│   ├── model3d/                # 3D 全骨骼 GLB 向量化生成与紧凑压缩管线
-│   │   ├── atlas.py            # 512×512 程序化贴图图集 + PNG8 FASTOCTREE 无抖动量化
-│   │   ├── primitives.py       # 全向量化 NumPy 几何原语 + 空间属性哈希焊接 + 100% 零退化面剔除
+├── aiqiu/                      # 核心模块化 Python 包 (全程零 .pyc 字节码污染，纯 3D 架构)
+│   ├── assets/                 # 轻量化真实雕刻基准网格 (aiqiu_pro_rig.npz) 与光学面罩/星空虹膜底图
+│   ├── theme.py                # 20 材质色板、20 骨骼拓扑、四款 3D 主题装扮与纯静音常量
+│   ├── model3d/                # 3D 真实模型提取、可爱比例重塑与立体道具组装管线
+│   │   ├── eir_extractor.py    # 从 eir_model_editor 提取 URDF/GLB 真实网格、内外壁隔离减面与 ~3.7 头身比例重塑
+│   │   ├── atlas.py            # 512×512 光学面罩四表情合成器、20 格材质色板与纯 3D 胸像缩略图光栅器
+│   │   ├── props.py            # 骨骼绑定 3D 编织渔夫草帽、红白浮漂、能量竹蜻蜓、推进背包、黄金小皇冠与红围巾
+│   │   ├── primitives.py       # 向量化 NumPy 几何原语与空间属性哈希焊接 / 100% 零退化面剔除器
 │   │   ├── glb_writer.py       # 紧凑 glTF 2.0 序列化 (uint16 索引 / uint8 骨骼与归一化权重)
-│   │   └── rig.py              # 爱湫 20 骨骼机甲组装器
-│   ├── sprite2d/               # 2D 12 图层互动精灵构建管线
-│   │   └── layers.py           # 640→320 严格 2x 整数超采样 + 向量化面罩渐变 + 透明通道无损净化
-│   └── runtime/                # 系统资源调度、原子落盘与免 sudo 生命周期管理
-│       ├── mcp_client.py       # 单调 RPC ID、优雅离线异常处理的无声 MCP 客户端
-│       ├── packager.py         # fsync+os.replace 原子配置落盘与纯内存 Drop-in 热导入打包
-│       ├── service.py          # 单 E-Core L2 缓存簇探测、JSC/Skia 裁剪与无竞态 systemd 重启
-│       └── upgrader.py         # 双镜像源回退、SHA-256 校验与替换前 ldd 预检的内核升级器
+│   │   └── rig.py              # 四款 3D 爱湫主题装扮组装器
+│   └── runtime/                # 系统资源隔离、2D 残留净化、3D 出海垂钓与多样化互动编排
+│       ├── activities.py       # 3D 出海帆船垂钓玩法/规则/鱼竿管家、渔获图鉴、四款 3D 换装与多样化互动剧本
+│       ├── mcp_client.py       # 单调 RPC ID、优雅离线处理的纯无声本地 MCP 客户端
+│       ├── packager.py         # 原子落盘、旧 2D 残留彻底清除与纯内存四款 3D Drop-in 热导入
+│       ├── service.py          # 单 E-Core L2 缓存簇探测、JSC/Skia 瘦身与无竞态 systemd 重启
+│       └── upgrader.py         # 双源回退、SHA-256 校验与替换前 ldd 预检的免 sudo 升级器
 ├── tests/
-│   └── test_pipeline.py        # 3D 拓扑/法线/零退化面、2D Alpha 净化与运行时不变量自动化测试
+│   └── test_pipeline.py        # 2D 彻底清除校验、四款 3D 比例不变量、零退化面与运行时自动化测试
 ├── aiqiu_ctl.py                # 统一命令行控制台 (全局软链 `~/.local/bin/aiqiu`)
 └── install_linux.sh            # 免 sudo 一键引导部署入口
 ```
@@ -31,29 +33,38 @@ aiqiu_desktop_pet/
 ```bash
 chmod +x install_linux.sh
 ./install_linux.sh
-aiqiu test               # 运行 3D/2D/运行时完整性自动化测试套件
+aiqiu test                      # 运行四款 3D 比例/拓扑与运行时不变量自动化测试
 ```
 
-## 交互控制命令
+## 四款 3D 主题装扮、三场景垂钓与多样化互动命令
 
 ```bash
-aiqiu upgrade            # 双源校验升级官方最新 KuroCat Linux 发行版并热重载爱湫
-aiqiu rebuild            # 纯内存重新构建 3D/2D 资产、刷新系统隔离配置并热重载上屏
-aiqiu start / stop       # 无竞态启动 / 安全停止桌宠服务 (kurocat.service)
-aiqiu 3d / 2d            # 一键热切换「爱湫 · 3D机甲」与「爱湫 · 2D灵动」
-aiqiu greet [台词]       # 挥手打招呼气泡 + 开心跳跃
-aiqiu dance              # SuperMimic 机械臂律动 + 托腮定格连招
-aiqiu pat / boop         # 摸头红晕 / 戳眉骨 Q 弹反馈
-aiqiu curious / dizzy    # 歪头好奇 / 陀螺仪眩晕
-aiqiu think "规划轨迹中" # 持续右手托腮思考姿态 + 状态气泡
-aiqiu work  "训练策略中" # 双机械臂自动敲击 3D 键盘 + 状态气泡
-aiqiu done  "任务完成"   # 完成庆祝动作
-aiqiu status             # 查看运行健康度、当前模式与绑定的 E-Core L2 缓存簇
+# 1. 四款纯 3D 主题装扮一键热切换（也可在桌宠右键菜单「角色」中点击切换）
+aiqiu skin std                  # 🤖 爱湫 · 元气标准（真实 AIQ11 Pro 雕刻装甲 + 璀璨深紫星空甜笑眼）
+aiqiu skin angler               # 🎣 爱湫 · 海钓达人（3D 编织宽檐渔夫草帽 + 金鱼徽章 + 腰侧红白浮漂）
+aiqiu skin explorer             # 🚀 爱湫 · 星际探索（3D 荧光能量竹蜻蜓旋翼 + 背部双喷口推进小背包）
+aiqiu skin champion             # 👑 爱湫 · 金冠大师（3D 宝石黄金小皇冠 + 暖红针织小围巾 + ^_^ 弯月笑眼）
+
+# 2. 3D 出海垂钓与水族箱管家（自动换上 3D 海钓草帽装，右键桌宠 -> ✨互动 -> 🎣开始钓鱼 即可畅玩）
+aiqiu fish start                # 换上 3D 海钓草帽装并就绪「⛵ 出海帆船 3D 垂钓」（双脚稳踏柚木甲板，零穿模）
+aiqiu fish auto / manual        # 切换「🤖 自动陪伴抛收竿」与「🎮 手动控竿博弈」玩法
+aiqiu fish casual / focus       # 切换「☕ 休闲无限抛竿」与「⌨️ 防摸鱼打字攒竿」规则
+aiqiu fish gold / classic       # 切换「🥇 黄金鱼竿」与「🎣 经典鱼竿」装备
+aiqiu fish dex                  # 查看累计渔获、备用竿数与水族箱珍稀鱼种图鉴
+
+# 3. 多样化灵动互动剧本与日常控制
+aiqiu dance                     # SuperMimic 机械臂节拍律动 + 招牌托腮定格连招
+aiqiu patrol                    # 实验室激光雷达与多传感器状态巡检连招
+aiqiu cheer "实验一次收敛！"    # 欢呼跳跃庆祝连招
+aiqiu fortune                   # 抽取爱湫每日科研与海钓幸运签
+aiqiu pomodoro 25               # 开启 25 分钟纯无声番茄专注伴学计时
+aiqiu greet / pat / boop / curious / dizzy / angry / sleep / wake
+aiqiu think "规划轨迹中"        # 持续右手托腮思考姿态 + 状态气泡
+aiqiu work  "训练策略中"        # 双机械臂自动敲击 3D 键盘 + 状态气泡
+aiqiu rebuild / upgrade / status
 ```
 
-## 核心性能与系统资源隔离设计
+## 核心设计亮点
 
-1. **单 4 核能效核 L2 缓存簇硬隔离（如 `i9-14900K` `CPU 28–31`）**：通过 `sysfs` 自动识别编号最末端的一组共享 4 MB L2 缓存的能效核簇绑定 `CPUAffinity`，不仅 100% 释放全部 P 核（`0–15`）与其余 75% E 核（`16–27`）共 28 个逻辑核心给实时控制/仿真任务，还使 `sched_getaffinity()` 返回 4 核，将 `KuroCat` 主进程线程池缩减 **27.9%（43 → 31）**、总线程降至 **90**，并使进程间 Cairo SHM 共享帧缓冲完全命中同一块 L2 Cache。
-2. **JavaScriptCore 与 WebKitGTK 内存瘦身**：关闭重型第 4 层 B3 FTL JIT 编译器（`JSC_useFTLJIT=false`），保留轻量 Baseline/DFG JIT，限制 `DFGCompilerThreads=1`、`GCMarkers=1`、`MALLOC_ARENA_MAX=2` 与 `MemoryHigh=320M` / `CPUQuota=30%`，实测整组服务总 PSS 内存降低 **21.6%（334.5 MB → 262.1 MB）**、私有脏页 `Private_Dirty` 降低 **26.5%（253.1 MB → 185.9 MB）**。
-3. **3D/2D 资产与显存压缩**：3D 模型采用空间属性顶点焊接、100% 零面积退化面剔除（剔除 774 个极点退化三角形）、`uint16` 索引与 `uint8` 骨骼权重编码及 PNG8 无抖动量化图集，GLB 体积缩减 **46.7%（573.3 KB → 305.3 KB）**、VBO/EBO 显存占用降低 **~45%**；2D 采用 `640→320` 严格 `2x` 整数超采样与向量化渐变，构建峰值像素内存降低 **61%**。
-4. **纯静音零音频开销 & 渐进式深度休眠**：全程硬编码无声配置，零 PipeWire/GStreamer 音频线程；保持零常驻 `AnimationMixer`，完整激活 KuroCat v5.2.8+ `18 FPS → 0 FPS` 深度休眠与工作集内存自动裁剪。
+- **真实雕刻网格 + `~3.7` 头身萌系黄金比例**：直接提取 `eir_model_editor` 中 `AIQ11 Pro` 的真实雕刻头盔、波浪 M 浓眉、耳舱、立体 `EIR` 胸甲、深橄榄绿柔性腰套、三指灵巧手与钴蓝运动鞋，结合 `scale=1.12, offsetY=-0.02` 精确落地校准，既大眼灵动又彻底告别「头大身体小」与钓鱼船底穿模。
+- **纯 3D 零 2D 冗余 + 纯静音单 L2 簇硬隔离**：彻底移除 2D 代码与历史 2D 皮肤缓存；全程硬编码无声（`0` 音频线程），自动绑定混合架构 CPU 单组 4 核能效核 L2 缓存簇（如 `i9-14900K` `CPU 28–31`）并关闭重型 JSC FTL JIT。

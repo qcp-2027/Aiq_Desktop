@@ -1,34 +1,62 @@
-# Generated 3D/2D assets, packaged KuroCat bundles & live verification captures
-dist/
-build/
-out/
-*.glb
-*.gltf
-*.kurocat.json
-*_capture.png
-*_preview.png
+# =============================================================================
+# 爱湫 (AiQiu) 纯 3D 模块化桌宠工程标准 Git 忽略规范
+# =============================================================================
 
-# Downloaded installer packages
-*.deb
-*.AppImage
-*.tar.gz
-
-# Python bytecode & environments
+# 1. Python 字节码、测试缓存与虚拟环境
 __pycache__/
-*.py[cod]
+*.py[codz]
 *$py.class
+*.so
+.Python
 .venv/
 venv/
 ENV/
+env/
 .pytest_cache/
 .mypy_cache/
 .ruff_cache/
+.coverage
+htmlcov/
 
-# Editor / OS metadata
+# 2. 本地导出产物、预览截图与临时调试目录
+dist/
+build/
+out/
+tmp/
+temp/
+*.glb
+*.gltf
+*.stl
+*.obj
+*.kurocat.json
+*.imported
+*_capture.png
+*_preview.png
+*_debug.png
+
+# 显式保护仓库内置的轻量化真实雕刻基准网格与面罩贴图资产
+!aiqiu/assets/
+!aiqiu/assets/*.npz
+!aiqiu/assets/*.png
+
+# 3. 第三方安装包与归档压缩包
+*.deb
+*.rpm
+*.AppImage
+*.tar.gz
+*.tar.xz
+*.tar.zst
+*.zip
+
+# 4. 编辑器、操作系统与原子写临时文件
 .DS_Store
 Thumbs.db
+Desktop.ini
 *.swp
+*.swo
 *~
+.*.tmp
 .agy-tmp-*
 .idea/
 .vscode/
+*.log
